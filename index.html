@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中藥急件提醒看板</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1d2b28; --mute:#6b7b77; --line:#d9e2df; --bg:#f3f6f5; --card:#fff;
+  --brand:#0b6b5c; --brand-d:#084f44; --warn:#c0392b; --amber:#e8a317;
+}
+*{box-sizing:border-box}
+body{min-height:100vh;display:flex;flex-direction:column;margin:0;font-family:"Noto Sans TC",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+button{font-family:inherit;cursor:pointer}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--brand);color:#fff;flex-wrap:wrap}
+header h1{font-size:36px;margin:0;font-weight:700;flex:1;min-width:160px}
+.tabs{display:flex;background:rgba(255,255,255,.18);border-radius:8px;padding:3px}
+.tabs button{border:0;background:transparent;color:#fff;padding:6px 14px;border-radius:6px;font-size:15px;font-weight:500}
+.tabs button.on{background:#fff;color:var(--brand-d)}
+.stat{font-size:13px;opacity:.9;white-space:nowrap}
+.stat.err{background:var(--warn);padding:2px 8px;border-radius:4px;opacity:1}
+.demo{background:#fff3cd;color:#7a5b00;padding:8px 16px;font-size:14px;text-align:center}
+main{padding:16px;max-width:1500px;margin:0 auto;width:100%;flex:1}
+.hide{display:none!important}
+
+/* ---------- 輸入 ---------- */
+.form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;max-width:640px;margin:0 auto 18px}
+.form label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px}
+.form label.big{font-size:clamp(22px,5vw,49px);font-weight:900;color:var(--brand-d);line-height:1.1;text-align:center;margin:0 0 10px}
+#num{width:100%;font-size:53px;font-weight:900;letter-spacing:4px;text-align:center;padding:10px;border:2px solid var(--line);border-radius:10px;font-family:inherit;color:var(--ink)}
+#num:focus,#note:focus{outline:0;border-color:var(--brand)}
+#note{margin-top:0}
+#num.long{font-size:40px!important;letter-spacing:1px!important}
+.hint{font-size:15px;color:var(--mute);text-align:center;margin-top:8px}
+.chips{display:flex;flex-wrap:nowrap;gap:10px;margin:16px 0;container-type:inline-size}
+.chips button{border:2px solid var(--line);background:#fff;border-radius:999px;flex:1;white-space:nowrap;padding:.4em .1em;font-size:min(34px,calc(100cqw / var(--chipdiv,16)));font-weight:700;color:var(--ink)}
+.chips button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+#note{width:100%;font-size:18px;padding:10px;border:2px solid var(--line);border-radius:10px;font-family:inherit}
+#send{width:100%;margin-top:14px;padding:20px;font-size:44px;font-weight:700;border:0;border-radius:10px;background:var(--brand);color:#fff}
+#send:disabled{opacity:.5}
+#msg{text-align:center;min-height:22px;margin-top:8px;font-size:15px;color:var(--brand-d)}
+.list{max-width:640px;margin:0 auto}
+.list h2{font-size:15px;color:var(--mute);margin:18px 0 8px;font-weight:500}
+.row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--amber);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.row .n{font-size:24px;font-weight:900;min-width:96px}
+.row .t{flex:1;font-size:17px}
+.row .ago{font-size:13px;color:var(--mute);white-space:nowrap}
+.row button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 10px;font-size:14px}
+.row.done{border-left-color:var(--brand);opacity:.6}
+.row.late{border-left-color:var(--warn)}
+
+/* ---------- 顯示 ---------- */
+body.display{background:#101a18;color:#fff}
+body.display main{max-width:none}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.cardx{background:#1c2b28;border:3px solid var(--amber);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:6px}
+.cardx .n{font-size:clamp(54px,8vw,110px);font-weight:900;line-height:1;letter-spacing:2px}
+.cardx .t{font-size:clamp(26px,3.4vw,46px);font-weight:700;color:#ffd97a;min-height:1em}
+.cardx .f{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.cardx .ago{font-size:20px;color:#a9bbb6}
+.cardx .s{font-size:clamp(24px,2.4vw,36px);font-weight:700;color:#fff}
+.cardx button{white-space:nowrap;flex-shrink:0}
+.cardx .tr{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 .7em}
+.cardx .s{white-space:nowrap}
+.cardx .m{font-size:22px;font-weight:700;color:#fff;background:rgba(0,0,0,.28);border-radius:8px;padding:.15em .5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cardx button{border:0;background:#fff;color:#14302b;font-size:22px;font-weight:700;padding:10px 26px;border-radius:10px}
+.cardx.new{animation:flash 1s 6}
+.a-red{background:#d92d20!important;color:#fff!important;border-color:#d92d20!important}
+.a-blue{background:#2f7bff!important;color:#fff!important;border-color:#2f7bff!important}
+.a-yellow{background:#ffd21f!important;color:#2b2200!important;border-color:#ffd21f!important}
+.a-purple{background:#8a4be0!important;color:#fff!important;border-color:#8a4be0!important}
+.cardx .t.lg{font-size:clamp(22px,2.8vw,38px)!important}
+.cardx .t[class*="a-"]{padding:.04em .35em;border-radius:.22em;box-shadow:0 0 0 2px rgba(255,255,255,.9)}
+.row .t b{display:inline-block;padding:.08em .5em;border-radius:6px;font-weight:700}
+.chips button:not(.on){background:#fff!important;color:var(--ink)!important;border-color:var(--line)!important}
+.cardx.g5{background:#123a6b;border-color:#5fb0ff}
+.cardx.g6{background:#1b5a34;border-color:#6fdc98}
+.row.g5{background:#e6f1ff}
+.row.g6{background:#e2f5e7}
+.cardx.late{border-color:#ff5a4a;box-shadow:inset 0 0 0 4px #ff5a4a;animation:pulse 1.6s infinite}
+.cardx.late .ago{color:#ffb3aa;font-weight:700}
+@keyframes flash{50%{background:#e8a317;color:#000}}
+@keyframes pulse{50%{border-color:#ffd0ca;box-shadow:inset 0 0 0 4px #ffd0ca}}
+.empty{text-align:center;color:#5f7570;font-size:34px;padding:16vh 0}
+#soundBtn{border:0;border-radius:8px;padding:6px 12px;font-size:14px;background:#ffd97a;color:#3b2c00;font-weight:700}
+#soundBtn.on{background:rgba(255,255,255,.18);color:#fff;font-weight:400}
+#clock{font-variant-numeric:tabular-nums;font-size:18px;font-weight:700}
+footer{text-align:center;font-size:12px;color:var(--mute);padding:18px}
+/* ---------- 電腦 16:9：左輸入、右名單，一頁看完不捲動 ---------- */
+@media (min-width:1000px){
+  #viewIn{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}
+  .form,.list{max-width:none;margin:0}
+  .form{padding:26px}
+  .list{max-height:calc(100vh - 170px);overflow:auto;padding-right:4px}
+  .list h2:first-child{margin-top:0}
+  #num{font-size:101px;padding:14px}
+  #note{font-size:22px;padding:14px}
+  .row .n{font-size:30px;min-width:120px}
+  .row .t{font-size:20px}
+  .board{grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:20px}
+}
+/* ---------- 1920×1080 全螢幕：整體放大填滿 ---------- */
+@media (min-width:1600px){
+  main{max-width:1840px;padding:24px 32px}
+  #viewIn{gap:40px}
+  .form{padding:30px 36px}
+  .form label.big{font-size:62px}
+  #num{font-size:136px;padding:16px;letter-spacing:8px}
+  .chips{gap:16px;margin:22px 0}
+  .chips button{font-size:min(46px,calc(100cqw / var(--chipdiv,16)))}
+  #note{font-size:28px;padding:16px}
+  #send{font-size:58px;padding:26px;margin-top:20px}
+  #msg{font-size:24px;min-height:34px;margin-top:12px}
+  .hint{font-size:20px}
+  #num.long{font-size:56px!important}
+  .list{max-height:calc(100vh - 190px)}
+  .list h2{font-size:24px;margin:26px 0 12px}
+  .row{padding:16px 18px;margin-bottom:12px;gap:18px;border-left-width:10px}
+  .row .n{font-size:44px;min-width:170px}
+  .row .t{font-size:30px}
+  .row .ago{font-size:20px}
+  .row button{font-size:20px;padding:10px 16px}
+  .board{grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:24px}
+  .cardx{padding:24px}
+  .cardx .ago{font-size:24px}
+  .cardx button{font-size:28px;padding:12px 32px}
+}
+/* ---------- 電腦：右上角狀態與切換鈕 2 倍大 ---------- */
+@media (min-width:1000px){
+  header{padding:10px 20px;gap:18px}
+  .tabs{padding:5px;border-radius:12px}
+  .tabs button{font-size:30px;padding:8px 22px;border-radius:9px;font-weight:700}
+  .stat{font-size:26px}
+  .stat.err{padding:4px 14px;border-radius:8px}
+  #clock{font-size:34px}
+  #soundBtn{font-size:26px;padding:8px 18px;border-radius:10px}
+  header #pager{font-size:26px;padding:6px 18px}
+}
+/* ---------- 內部藥局顯示：固定欄 × 列（設定區 COLS、ROWS），字體自動依格數縮放，不捲動 ---------- */
+#pager{background:#ffd97a;color:#3b2c00;font-weight:700;font-size:20px;padding:4px 14px;border-radius:999px;white-space:nowrap}
+@media (min-width:1000px){
+  body.display{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  body.display main{flex:1;min-height:0;width:100%;max-width:none;padding:12px 16px 4px}
+  body.display #viewOut{height:100%}
+  body.display footer{padding:6px}
+  body.display .board{height:100%;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:12px}
+  body.display .cardx{padding:calc(40px / var(--rows)) calc(84px / var(--cols));gap:0;border-radius:12px;min-height:0;overflow:hidden;justify-content:space-between}
+  body.display .cardx .n{font-size:min(calc(21vw / var(--cols)),calc(26.4vh / var(--rows)));letter-spacing:1px;white-space:nowrap}
+  body.display .cardx .t{font-size:min(calc(10.2vw / var(--cols)),calc(13.6vh / var(--rows)));line-height:1.15;min-height:0;white-space:nowrap}
+  body.display .cardx .s{font-size:min(calc(7.2vw / var(--cols)),calc(9.6vh / var(--rows)));line-height:1.15}
+  body.display .cardx .ago{font-size:min(calc(6.6vw / var(--cols)),calc(8vh / var(--rows)))}
+  body.display .cardx .f{margin-top:0}
+  body.display .cardx .m{font-size:min(calc(6.6vw / var(--cols)),calc(8.6vh / var(--rows)))}
+  body.display .cardx .tr{flex-wrap:wrap;gap:.1em .5em}
+  body.display .cardx .t.lg{font-size:min(calc(8.2vw / var(--cols)),calc(11vh / var(--rows)))!important}
+  body.display .cardx button{font-size:min(calc(7.8vw / var(--cols)),calc(9.2vh / var(--rows)));padding:.25em 1em;border-radius:8px}
+}
+/* ---------- 發藥台輸入：依瀏覽器視窗高度自動縮放，一頁放完不捲動 ---------- */
+@media (min-width:1000px){
+  body:not(.display){height:100vh;overflow:hidden}
+  body:not(.display) main{min-height:0;display:flex;flex-direction:column;padding:2vh 28px 0}
+  body:not(.display) footer{padding:.8vh}
+  #viewIn{flex:1;min-height:0;align-items:stretch}
+  #viewIn .form{padding:1.6vh 36px;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
+  #viewIn .list{max-height:none;height:100%;overflow:auto}
+  #viewIn .form label.big{font-size:min(62px,6.2vh);margin-bottom:.6vh}
+  #viewIn #num{font-size:min(136px,11vh);padding:1vh 16px}
+  #viewIn #num.long{font-size:min(56px,6vh)!important}
+  #viewIn .hint{font-size:min(20px,2.1vh);margin-top:.6vh}
+  #viewIn .chips{margin:1.6vh 0}
+  #viewIn .chips button{font-size:min(46px,4.2vh,calc(100cqw / var(--chipdiv,16)))}
+  #viewIn #note{font-size:min(28px,2.8vh);padding:1.2vh 16px}
+  #viewIn #send{font-size:min(58px,5.2vh);padding:1.7vh;margin-top:1.6vh}
+  #viewIn #msg{font-size:min(24px,2.5vh);min-height:3.4vh;margin-top:.6vh}
+}
+@media (prefers-reduced-motion:reduce){.cardx.new,.cardx.late{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>中藥急件提醒看板</h1>
+  <span id="pager" class="hide"></span>
+  <span id="clock"></span>
+  <button id="soundBtn" class="hide">🔔 點我啟用聲音</button>
+  <span id="stat" class="stat">連線中…</span>
+  <div class="tabs">
+    <button id="tabIn">發藥台輸入</button>
+    <button id="tabOut">內部藥局顯示</button>
+  </div>
+</header>
+<div id="demo" class="demo hide">示範模式：尚未設定 API_URL，資料只存在這台電腦的瀏覽器（同一台開兩個分頁可試同步）。</div>
+
+<main>
+  <!-- 發藥台輸入 -->
+  <section id="viewIn">
+    <div class="form">
+      <label for="num" class="big">領藥號</label>
+      <input id="num" maxlength="150" autocomplete="off" placeholder="50333">
+      <div class="hint">多筆可用「.」「,」或空白隔開，一次發送（例：50122.50133.6012-1）</div>
+      <div class="chips" id="chips"></div>
+      <input id="note" maxlength="12" autocomplete="off" placeholder="備註（可不填，最多 12 字）">
+      <button id="send">送出至內部藥局</button>
+      <div id="msg"></div>
+    </div>
+    <div class="list">
+      <h2>已輸入・待處理</h2><div id="pendList"></div>
+      <h2>30 分鐘內已完成</h2><div id="doneList"></div>
+    </div>
+  </section>
+
+  <!-- 內部藥局顯示 -->
+  <section id="viewOut" class="hide">
+    <div id="board" class="board"></div>
+    <div id="empty" class="empty hide">目前沒有待處理 ✓</div>
+  </section>
+</main>
+<footer>台中慈濟醫院藥學部｜製作：許文馨藥師｜指導：陳綺華部主任、李雅蓁主任｜2026 年 12 月｜Ver. 20261221</footer>
+
+<script>
+/* ================= 設定 ================= */
+const API_URL   = 'https://script.google.com/macros/s/AKfycby5ZR4305CPaHuJBU-CsNOKEe1_dWTgi42qt4axVekEaQdAxVvM90AJL_h-QOe6x2TpSQ/exec';      // ← 貼上 Apps Script 網頁應用程式網址（/exec 結尾）；留空＝示範模式
+const TAGS      = ['交通車','急件','國際醫療','印用藥明細'];   // 屬性（必選其一，第一個為預選）
+const POLL_SEC  = 3;       // 幾秒同步一次
+const LATE_MIN  = 5;       // 超過幾分鐘未處理變紅
+const REMIND_SEC= 120;     // 還有待處理時，每隔幾秒再響一次（0＝不重複）
+const SPEAK     = true;    // 新號碼是否語音唸出
+const TAG_COLOR = { '交通車': 'red', '急件': 'blue', '國際醫療': 'yellow', '印用藥明細': 'purple' };   // 屬性底色：red／blue／yellow／purple
+const COLS = 4, ROWS = 2;  // 內部藥局顯示：每頁 4 欄 × 2 列 = 8 筆（改成 6, 4 就是 24 筆）
+const PAGE_SEC  = 8;       // 超過一頁時，每幾秒自動換頁
+const SHOW_MIN  = 60;      // 只顯示當日、且近幾分鐘內輸入的（超過自動從畫面消失，試算表仍保留紀錄）
+/* ======================================== */
+
+const $ = id => document.getElementById(id);
+let page = 0, pageTick = 0;
+let items = [], offset = 0, seen = null, soundOn = false, actx = null, lastRemind = Date.now(), tag = TAGS[0];
+
+/* 多筆領藥號：用 . , 、 ; / 或空白分隔，去重複，最多 20 筆 */
+function parseNums(v) {
+  return [...new Set(String(v || '').split(/[\s,，、.。;；\/]+/).map(x => x.trim().slice(0, 12)).filter(Boolean))].slice(0, 20);
+}
+
+/* ---------- 後端 ---------- */
+async function api(action, params = {}) {
+  if (!API_URL) return demoApi(action, params);
+  const qs = new URLSearchParams({ action, ...params, _: Date.now() });
+  const r = await fetch(API_URL + '?' + qs);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || '失敗');
+  return j;
+}
+function demoApi(action, p) {
+  const KEY = 'callboard_demo';
+  let d = JSON.parse(localStorage.getItem(KEY) || '[]');
+  const now = Date.now();
+  if (action === 'add')  parseNums(p.num).forEach((n, i) => d.push({ id: now.toString(36) + i, num: n, note: p.note || '', status: '待處理', created: now, doneAt: 0 }));
+  if (action === 'done') d.forEach(x => { if (x.id === p.id) { x.status = '完成'; x.doneAt = now; } });
+  d = d.filter(x => x.status === '待處理' || now - x.doneAt < 30 * 60000);
+  localStorage.setItem(KEY, JSON.stringify(d));
+  return { ok: true, now, items: d };
+}
+
+/* ---------- 同步 ---------- */
+async function refresh() {
+  try {
+    const j = await api('list');
+    apply(j);
+    $('stat').textContent = '已同步';
+    $('stat').classList.remove('err');
+  } catch (e) {
+    $('stat').textContent = '連線失敗，重試中';
+    $('stat').classList.add('err');
+  }
+}
+function apply(j) {
+  offset = j.now - Date.now();
+  const today = new Date(j.now).toDateString();
+  items = j.items.filter(x => j.now - x.created < SHOW_MIN * 60000 && new Date(x.created).toDateString() === today);
+  const pend = items.filter(x => x.status === '待處理');
+  const fresh = seen ? pend.filter(x => !seen.has(x.id)) : [];
+  seen = new Set(pend.map(x => x.id));
+  render(fresh.map(x => x.id));
+  if (isDisplay() && fresh.length) { beep(3); fresh.forEach(speak); lastRemind = Date.now(); }
+}
+function tick() {
+  $('clock').textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+  if (++pageTick >= PAGE_SEC) { pageTick = 0; page++; }
+  render([]);
+  const pend = items.filter(x => x.status === '待處理');
+  if (isDisplay() && REMIND_SEC && pend.length && Date.now() - lastRemind > REMIND_SEC * 1000) {
+    beep(2); lastRemind = Date.now();
+  }
+}
+
+/* ---------- 畫面 ---------- */
+const isDisplay = () => document.body.classList.contains('display');
+const mins = t => Math.max(0, Math.floor((Date.now() + offset - t) / 60000));
+const ago  = t => { const m = mins(t); return m < 1 ? '剛剛' : m + ' 分鐘前'; };
+const hm   = t => new Date(t).toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' });
+const grp  = n => { const d = String(n).charAt(0); return d === '5' ? ' g5' : d === '6' ? ' g6' : ''; };   // 5 開頭藍、6 開頭綠
+const attrOf = x => String(x.note).split('｜')[0];                      // 屬性
+const memoOf = x => String(x.note).split('｜').slice(1).join(' ');       // 備註（與屬性用「｜」存在同一欄）
+const acls = a => TAG_COLOR[a] ? ' a-' + TAG_COLOR[a] : '';
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function render(freshIds) {
+  const pend = items.filter(x => x.status === '待處理').sort((a, b) => a.created - b.created);
+  const done = items.filter(x => x.status !== '待處理').sort((a, b) => b.doneAt - a.doneAt);
+
+  if (isDisplay()) {
+    const board = $('board');
+    const keepNew = new Set([...board.querySelectorAll('.new')].map(e => e.dataset.id));
+    const per = COLS * ROWS, pages = Math.max(1, Math.ceil(pend.length / per));
+    if (page >= pages) page = 0;
+    $('pager').classList.toggle('hide', pages < 2);
+    $('pager').textContent = '第 ' + (page + 1) + ' / ' + pages + ' 頁・共 ' + pend.length + ' 筆';
+    board.replaceChildren(...pend.slice(page * per, page * per + per).map(x => {
+      const c = el('div', 'cardx' + grp(x.num)); c.dataset.id = x.id;
+      if (mins(x.created) >= LATE_MIN) c.classList.add('late');
+      else if (freshIds.includes(x.id) || keepNew.has(x.id)) c.classList.add('new');
+      const f = el('div', 'f'), b = el('button', '', '完成');
+      b.onclick = () => finish(x.id, b);
+      f.append(el('span', 'ago', ago(x.created)), b);
+      const tr = el('div', 'tr'); tr.append(el('span', 't' + acls(attrOf(x)) + (attrOf(x).length >= 5 ? ' lg' : ''), attrOf(x)), el('span', 's', hm(x.created) + ' 發送'));
+      c.append(el('div', 'n', x.num), tr);
+      if (memoOf(x)) c.append(el('div', 'm', memoOf(x)));
+      c.append(f);
+      return c;
+    }));
+    $('empty').classList.toggle('hide', pend.length > 0);
+    document.title = (pend.length ? '(' + pend.length + ') ' : '') + '中藥急件提醒看板';
+  } else {
+    $('pendList').replaceChildren(...(pend.length ? pend.map(x => rowEl(x, false)) : [el('div', 'ago', '無')]));
+    $('doneList').replaceChildren(...(done.length ? done.map(x => rowEl(x, true)) : [el('div', 'ago', '無')]));
+  }
+}
+function rowEl(x, isDone) {
+  const r = el('div', 'row' + grp(x.num) + (isDone ? ' done' : mins(x.created) >= LATE_MIN ? ' late' : ''));
+  const t = el('span', 't'); t.append(el('b', acls(attrOf(x)).trim(), attrOf(x)), memoOf(x) ? '　' + memoOf(x) : '');
+  r.append(el('span', 'n', x.num), t);
+  if (isDone) r.append(el('span', 'ago', hm(x.created) + ' 發送・' + hm(x.doneAt) + ' 完成'));
+  else {
+    const b = el('button', '', '完成／取消');
+    b.onclick = () => finish(x.id, b);
+    r.append(el('span', 'ago', hm(x.created) + ' 發送・' + ago(x.created)), b);
+  }
+  return r;
+}
+
+/* ---------- 動作 ---------- */
+async function send() {
+  const nums = parseNums($('num').value);
+  const num = nums.join(',');
+  const memo = $('note').value.replace(/｜/g, ' ').trim();
+  const note = tag + (memo ? '｜' + memo : '');
+  if (!nums.length) { $('msg').textContent = '請輸入領藥號'; $('num').focus(); return; }
+  $('send').disabled = true;
+  try {
+    apply(await api('add', { num, note }));
+    $('msg').textContent = '✓ 已送出 ' + nums.length + ' 筆：' + nums.join('、') + '（' + tag + (memo ? '・' + memo : '') + '）';
+    $('num').value = ''; $('note').value = ''; $('num').classList.remove('long');
+  } catch (e) { $('msg').textContent = '送出失敗，請再試一次'; }
+  $('send').disabled = false; $('num').focus();
+}
+async function finish(id, btn) {
+  btn.disabled = true;
+  try { apply(await api('done', { id })); } catch (e) { btn.disabled = false; }
+}
+
+/* ---------- 聲音 ---------- */
+function beep(n) {
+  if (!soundOn || !actx) return;
+  for (let i = 0; i < n; i++) {
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i * 0.35;
+    o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    o.start(t); o.stop(t + 0.3);
+  }
+}
+const ZH = { 0:'零',1:'一',2:'二',3:'三',4:'四',5:'五',6:'六',7:'七',8:'八',9:'九','-':'之' };
+function zhVoice() {
+  const v = speechSynthesis.getVoices();
+  return v.find(x => /zh[-_]TW/i.test(x.lang)) || v.find(x => /^zh/i.test(x.lang)) || null;
+}
+function say(text) {
+  if (!soundOn || !SPEAK || !window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(text);
+  const v = zhVoice(); if (v) u.voice = v;
+  u.lang = 'zh-TW'; u.rate = 0.85; u.volume = 1;
+  speechSynthesis.resume();
+  speechSynthesis.speak(u);          // 會自動排隊，多筆時一筆一筆唸
+}
+/* 叫號：每筆新輸入只唸一次，例：「領藥號 五 零 三 三 三，交通車」 */
+function speak(x) {
+  const num = String(x.num).split('').map(c => ZH[c] || c).join(' ');
+  setTimeout(() => say('領藥號 ' + num + '，' + attrOf(x) + (memoOf(x) ? '，' + memoOf(x) : '')), 1200);
+}
+$('soundBtn').onclick = () => {
+  soundOn = !soundOn;
+  if (soundOn) {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); beep(1);
+    if (window.speechSynthesis) { speechSynthesis.cancel(); say('叫號聲音已開啟'); }   // 第一次點擊時解鎖語音
+  }
+  $('soundBtn').textContent = soundOn ? '🔔 聲音開' : '🔕 點我啟用聲音';
+  $('soundBtn').classList.toggle('on', soundOn);
+};
+
+if (window.speechSynthesis) speechSynthesis.getVoices();   // 預先載入語音清單
+
+/* ---------- 模式切換 ---------- */
+function setMode(m) {
+  const d = m === 'display';
+  document.body.classList.toggle('display', d);
+  $('viewIn').classList.toggle('hide', d);
+  $('viewOut').classList.toggle('hide', !d);
+  $('soundBtn').classList.toggle('hide', !d);
+  if (!d) $('pager').classList.add('hide');
+  $('tabIn').classList.toggle('on', !d);
+  $('tabOut').classList.toggle('on', d);
+  if (location.hash !== '#' + m) history.replaceState(null, '', '#' + m);
+  render([]);
+  if (!d) $('num').focus();
+}
+$('tabIn').onclick  = () => setMode('input');
+$('tabOut').onclick = () => setMode('display');
+
+/* ---------- 啟動 ---------- */
+$('chips').append(...TAGS.map(t => {
+  const b = el('button', (t === tag ? 'on' : '') + acls(t), t); b.type = 'button';
+  b.onclick = () => { tag = t; [...$('chips').children].forEach(c => c.classList.toggle('on', c.textContent === tag)); $('num').focus(); };
+  return b;
+}));
+document.documentElement.style.setProperty('--chipdiv', (Math.max(...TAGS.map(t => t.length)) + 1.1) * TAGS.length);
+document.documentElement.style.setProperty('--cols', COLS);
+document.documentElement.style.setProperty('--rows', ROWS);
+$('send').onclick = send;
+$('note').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+$('num').addEventListener('input', () => {
+  const n = parseNums($('num').value);
+  $('num').classList.toggle('long', $('num').value.length > 7);
+  $('msg').textContent = n.length > 1 ? '將發送 ' + n.length + ' 筆：' + n.join('、') : '';
+});
+$('num').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+if (!API_URL) { $('demo').classList.remove('hide'); window.addEventListener('storage', refresh); }
+setMode(location.hash === '#display' ? 'display' : 'input');
+refresh();
+setInterval(refresh, POLL_SEC * 1000);
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
