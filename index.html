@@ -223,7 +223,8 @@ const API_URL   = 'https://script.google.com/macros/s/AKfycby5ZR4305CPaHuJBU-CsN
 const TAGS      = ['交通車','急件','國際醫療','印用藥明細'];   // 屬性（必選其一，第一個為預選）
 const POLL_SEC  = 3;       // 幾秒同步一次
 const LATE_MIN  = 5;       // 超過幾分鐘未處理變紅
-const REMIND_SEC= 120;     // 還有待處理時，每隔幾秒再響一次（0＝不重複）
+const CALL_TIMES   = 3;    // 每筆最多叫幾次
+const CALL_GAP_SEC = 120;  // 每次間隔秒數（3 次 × 120 秒 ＝ 發送當下、2 分鐘、4 分鐘，都在 5 分鐘內）
 const SPEAK     = true;    // 新號碼是否語音唸出
 const TAG_COLOR = { '交通車': 'red', '急件': 'blue', '國際醫療': 'yellow', '印用藥明細': 'purple' };   // 屬性底色：red／blue／yellow／purple
 const COLS = 4, ROWS = 2;  // 內部藥局顯示：每頁 4 欄 × 2 列 = 8 筆（改成 6, 4 就是 24 筆）
@@ -233,7 +234,7 @@ const SHOW_MIN  = 60;      // 只顯示當日、且近幾分鐘內輸入的（�
 
 const $ = id => document.getElementById(id);
 let page = 0, pageTick = 0;
-let items = [], offset = 0, seen = null, soundOn = false, actx = null, lastRemind = Date.now(), tag = TAGS[0];
+let items = [], offset = 0, seen = null, soundOn = false, actx = null, calls = new Map(), primed = false, tag = TAGS[0];
 
 /* 多筆領藥號：用 . , 、 ; / 或空白分隔，去重複，最多 20 筆 */
 function parseNums(v) {
@@ -280,16 +281,43 @@ function apply(j) {
   const fresh = seen ? pend.filter(x => !seen.has(x.id)) : [];
   seen = new Set(pend.map(x => x.id));
   render(fresh.map(x => x.id));
-  if (isDisplay() && fresh.length) { beep(3); fresh.forEach(speak); lastRemind = Date.now(); }
+  checkCalls();
 }
 function tick() {
   $('clock').textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false });
   if (++pageTick >= PAGE_SEC) { pageTick = 0; page++; }
   render([]);
+  checkCalls();
+}
+
+/* ---------- 叫號排程：每筆在發送當下、2 分鐘、4 分鐘各叫一次，按「完成」就停 ---------- */
+function dueCount(x, aheadSec) {
+  const age = (Date.now() + offset - x.created) / 1000 + (aheadSec || 0);
+  return Math.min(CALL_TIMES, 1 + Math.floor(Math.max(0, age) / CALL_GAP_SEC));
+}
+function checkCalls() {
+  if (seen === null) return;                                   // 還沒拿到資料
   const pend = items.filter(x => x.status === '待處理');
-  if (isDisplay() && REMIND_SEC && pend.length && Date.now() - lastRemind > REMIND_SEC * 1000) {
-    beep(2); lastRemind = Date.now();
+  const ids = new Set(pend.map(x => x.id));
+  [...calls.keys()].forEach(id => { if (!ids.has(id)) calls.delete(id); });
+  if (!primed || !isDisplay()) {                               // 剛開頁、或在輸入頁：不補叫舊單
+    pend.forEach(x => calls.set(x.id, dueCount(x)));
+    primed = true; return;
   }
+  let due = false;
+  pend.forEach(x => { if (!calls.has(x.id)) calls.set(x.id, 0); if (calls.get(x.id) < dueCount(x)) due = true; });
+  if (!due) return;
+  pend.forEach(x => calls.set(x.id, Math.max(calls.get(x.id), dueCount(x, 30))));   // 30 秒內快到的併成同一次
+  announce(pend);
+}
+/* 例：「您有 2 份是交通車，1 份是急件」（目前所有待處理的單，依屬性統計） */
+function announce(pend) {
+  const n = {};
+  pend.forEach(x => { const a = attrOf(x); n[a] = (n[a] || 0) + 1; });
+  const order = [...TAGS, ...Object.keys(n).filter(a => !TAGS.includes(a))];
+  const text = '您有 ' + order.filter(a => n[a]).map(a => n[a] + ' 份是' + a).join('，');
+  beep(3);
+  setTimeout(() => say(text), 1200);
 }
 
 /* ---------- 畫面 ---------- */
@@ -378,7 +406,6 @@ function beep(n) {
     o.start(t); o.stop(t + 0.3);
   }
 }
-const ZH = { 0:'零',1:'一',2:'二',3:'三',4:'四',5:'五',6:'六',7:'七',8:'八',9:'九','-':'之' };
 function zhVoice() {
   const v = speechSynthesis.getVoices();
   return v.find(x => /zh[-_]TW/i.test(x.lang)) || v.find(x => /^zh/i.test(x.lang)) || null;
@@ -390,11 +417,6 @@ function say(text) {
   u.lang = 'zh-TW'; u.rate = 0.85; u.volume = 1;
   speechSynthesis.resume();
   speechSynthesis.speak(u);          // 會自動排隊，多筆時一筆一筆唸
-}
-/* 叫號：每筆新輸入只唸一次，例：「領藥號 五 零 三 三 三，交通車」 */
-function speak(x) {
-  const num = String(x.num).split('').map(c => ZH[c] || c).join(' ');
-  setTimeout(() => say('領藥號 ' + num + '，' + attrOf(x) + (memoOf(x) ? '，' + memoOf(x) : '')), 1200);
 }
 $('soundBtn').onclick = () => {
   soundOn = !soundOn;
